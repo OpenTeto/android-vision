@@ -36,9 +36,9 @@ class PinchDetector(private val sink: Sink) {
         val needed = if (now - lastUpdate < 100) 2 else 1
         lastUpdate = now
         // Smoothing kills fingertip jitter, which used to flip the pinch state on every noisy frame.
-        // Respond faster while closing than while opening: late clicks were the common complaint.
+        // Near-symmetric rates: a slow opening average made releases lag the actual finger.
         val prev = if (smoothGap < 0f) rawGap else smoothGap
-        smoothGap = prev + (rawGap - prev) * (if (rawGap < prev) 0.55f else 0.3f)
+        smoothGap = prev + (rawGap - prev) * (if (rawGap < prev) 0.55f else 0.5f)
         val gap = smoothGap
         sink.onHand(tips, ((FAR - gap) / (FAR - CLOSE)).coerceIn(0f, 1f), depth, palm)
         // Waiting two frames costs ~70ms at good frame rates but doubles the delay when detections are sparse.
@@ -52,7 +52,8 @@ class PinchDetector(private val sink: Sink) {
             }
         } else {
             openFrames = if (gap > OPEN) openFrames + 1 else 0
-            if (openFrames >= 2) release()
+            // Wide open is unambiguous: drop the press at once instead of waiting out the frame count.
+            if (openFrames >= 2 || gap > STRONG_OPEN) release()
         }
     }
 
@@ -80,7 +81,8 @@ class PinchDetector(private val sink: Sink) {
     private companion object {
         const val CLOSE = 0.38f
         const val STRONG = 0.24f
-        const val OPEN = 0.52f
+        const val OPEN = 0.5f
+        const val STRONG_OPEN = 0.6f
         const val FAR = 1.0f
     }
 }
